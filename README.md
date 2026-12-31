@@ -1,26 +1,54 @@
-# bambu-p2s-3dprint Skill
+# bambu-p2s-3dprint-skill
 
-**拓竹 Bambu Lab P2S（0.4mm 喷嘴）+ AMS 2 Pro** 专属 Agent Skill（开箱即用、纯 Python 零第三方依赖）。
+**English** | [中文](./README_CN.md)
 
-安装后，在 Antigravity / Claude Code 等支持 Agent Skill 的工具中，直接用自然语言即可完成：
-- **可爱桌面小摆件程序化建模 + 多色低换色切片**（哆啦A梦、胖企鹅、波克比、胖蓝鲸、小宇航员等，1–1.5 小时免支撑）
-- **精准尺寸功能件 / 展示阶梯定制**（可直接量取已有 `.3mf` 真实尺寸）
-- **STL 开放边一键水密修复**（纯 Python，无需第三方网页）
-- **多盘 `.3mf` 合并为单盘逐件打印（By Object）** 与 **Tripo / MakerWorld 模型 P2S 切片适配**
-- **无头 Bambu Studio CLI 切片 + 自动提取预览图自检**，成品直接输出到 `~/Downloads/<模型名>_P2S.3mf`
+An AI agent skill and lightweight Python toolkit for **Bambu Lab P2S (0.4 mm nozzle) + AMS 2 Pro** — built from practical day-to-day 3D printing workflows, with zero third-party Python dependencies.
 
----
+Once installed in an agent tool that supports `SKILL.md` (Claude Code, Cursor, Antigravity, Codex CLI, etc.), you can describe what you want in plain language and let the agent handle the full local loop:
 
-## 前置条件
-
-- macOS 电脑已安装 [Bambu Studio](https://bambulab.com/zh-cn/download/studio)（默认路径 `/Applications/BambuStudio.app`）
-- 系统自带 `python3`（纯标准库，**无需安装** `numpy` / `trimesh` / `PIL`）
+- **Procedural desk figurines & relief prints**: pure-Python STL generation designed around layered relief so 4-color AMS prints stay at 15–35 swaps, need no supports, and finish in ~1–1.5 hours.
+- **Exact-fit functional parts & display risers**: measure real bounding boxes from existing `.3mf` files and generate custom stands/organizers.
+- **Binary STL watertight repair**: seal open half-edges locally in pure Python without uploading meshes to web tools.
+- **Multi-plate `.3mf` merging & model adaptation**: merge small parts into a single sequential (`by object`) plate, or adapt downloaded `.stl`/`.3mf` files (from MakerWorld, Printables, Tripo, etc.) to P2S with slim tree supports and lightning infill.
+- **Headless Bambu Studio CLI slicing + visual self-check**: slices silently, verifies `result.json`, extracts `Metadata/plate_1.png` for inspection, and outputs the ready-to-print `.3mf` to `~/Downloads/`.
 
 ---
 
-## 一键安装（无需 GitHub 登录 / SSH）
+## Why I Packaged This
 
-在终端直接复制执行：
+While wiring up headless Bambu Studio CLI automation for a Bambu Lab P2S + AMS 2 Pro, I ran into a handful of non-obvious CLI quirks that took time to sort out:
+
+1. Bambu Studio CLI **doesn't recursively resolve `inherits` / `include`** in stock JSON presets — you need pre-flattened machine, filament, and process JSONs.
+2. `--export-3mf` expects a **basename relative to `--outputdir`**, not an absolute path.
+3. Changing filament preview colors requires patching **both** `default_filament_colour` and `filament_colour`.
+4. `stderr` prints a harmless `Invalid T command (T65535)` from P2S end G-code, so `result.json` (`return_code == 0`) is the reliable source of truth.
+
+This repo bundles the pre-flattened P2S profiles, helper scripts, and field notes into a portable `SKILL.md` package so any agent can run the workflow out of the box.
+
+---
+
+## Prerequisites
+
+- [Bambu Studio](https://bambulab.com/en/download/studio) installed locally (auto-detected on macOS/Linux/Windows, or set `BAMBU_STUDIO_BIN`)
+- Python 3 (standard library only — **no** `numpy`, `trimesh`, or `PIL` needed)
+
+---
+
+## Installation
+
+Copy the `bambu-p2s-3dprint/` folder into your agent's skills directory.
+
+For example, in **Claude Code** (`~/.claude/skills/`):
+
+```bash
+git clone https://github.com/Westredtomato/bambu-p2s-3dprint-skill.git /tmp/bambu-p2s-3dprint-skill \
+  && mkdir -p ~/.claude/skills \
+  && rm -rf ~/.claude/skills/bambu-p2s-3dprint \
+  && cp -R /tmp/bambu-p2s-3dprint-skill/bambu-p2s-3dprint ~/.claude/skills/ \
+  && rm -rf /tmp/bambu-p2s-3dprint-skill
+```
+
+For **Antigravity** (`~/.gemini/config/skills/`):
 
 ```bash
 git clone https://github.com/Westredtomato/bambu-p2s-3dprint-skill.git /tmp/bambu-p2s-3dprint-skill \
@@ -30,30 +58,30 @@ git clone https://github.com/Westredtomato/bambu-p2s-3dprint-skill.git /tmp/bamb
   && rm -rf /tmp/bambu-p2s-3dprint-skill
 ```
 
-> 装完后**新开一个对话**即可生效，无需粘贴任何前置提示词。
+Start a new conversation after installing and the skill will be picked up automatically.
 
 ---
 
-## 怎么用（直接这么说就行）
+## Example Prompts
 
-- *「当前 AMS 是红蓝白黄，帮我生成个可爱桌面小摆件并切好 P2S 的 3mf」*
-- *「帮我把下载目录里的 `xxx.3mf` 剩余零件合成一盘逐件打印」*
-- *「帮我修复 `xxx.stl` 的开放边，并配好 P2S 树状支撑切片」*
-- *「按我下载的这几个小手办尺寸，做一个 6 座立体展示阶梯，打印时间尽量短」*
+- *"My AMS currently has red, blue, white, and yellow loaded. Design a cute desk figurine that prints in under 1.5 hours with no supports, and slice a P2S `.3mf` for me."*
+- *"Repair the open edges in `~/Downloads/model.stl`, add slim tree supports at 0.16 mm layer height, and slice it for my P2S."*
+- *"Merge the remaining small parts in `~/Downloads/kit.3mf` onto a single `by object` plate for P2S."*
+- *"Measure the figurines in these `.3mf` files and generate a compact 6-slot tiered display stand."*
 
 ---
 
-## 目录结构
+## Directory Structure
 
 ```text
 bambu-p2s-3dprint/
-├── SKILL.md                          # Skill 核心说明、建模策略、CLI 避坑与交付规范
-├── resources/                        # 已扁平化的 P2S JSON 配置（解决 CLI 不解析 inherits）
+├── SKILL.md                          # Workflow guide, modeling patterns, CLI gotchas & delivery checklist
+├── resources/                        # Pre-flattened P2S JSON profiles (no inherits/include chains)
 │   ├── machine_p2s.json
 │   ├── filament_pla_base.json
 │   ├── process_by_layer.json
 │   └── process_by_object.json
 └── scripts/
-    ├── slice_p2s.py                  # 一键 CLI 切片 + 颜色映射 + 预览图提取 + 耗时/克重统计
-    └── repair_stl.py                 # 纯 Python 二进制 STL 水密修复（封补开放边）
+    ├── slice_p2s.py                  # Headless CLI wrapper: color mapping, slicing, preview extraction & stats
+    └── repair_stl.py                 # Pure-Python binary STL watertight repair (seals open half-edges)
 ```

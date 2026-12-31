@@ -8,15 +8,39 @@ Bambu Studio headless slicing, result.json verification, and plate_1.png extract
 import argparse
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
 
-BAMBU_BIN = "/Applications/BambuStudio.app/Contents/MacOS/BambuStudio"
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES_DIR = os.path.join(SKILL_DIR, "resources")
+
+
+def find_bambu_bin():
+    env_bin = os.environ.get("BAMBU_STUDIO_BIN")
+    if env_bin and os.path.exists(env_bin):
+        return env_bin
+
+    candidates = [
+        "/Applications/BambuStudio.app/Contents/MacOS/BambuStudio",
+        r"C:\Program Files\Bambu Studio\bambu-studio.exe",
+        r"C:\Program Files\Bambu Studio\BambuStudio.exe",
+        "/usr/bin/bambu-studio",
+        "/usr/local/bin/bambu-studio",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+
+    for name in ("bambu-studio", "BambuStudio"):
+        found = shutil.which(name)
+        if found:
+            return found
+
+    return None
 
 COLOR_MAP = {
     "red": "#E52521",
@@ -67,8 +91,11 @@ def main():
     ap.add_argument("--open", action="store_true", dest="open_app", help="Open output .3mf in Bambu Studio after slicing")
     args = ap.parse_args()
 
-    if not os.path.exists(BAMBU_BIN):
-        sys.exit(f"ERROR: Bambu Studio not found at {BAMBU_BIN}")
+    bambu_bin = find_bambu_bin()
+    if not bambu_bin:
+        sys.exit(
+            "ERROR: Bambu Studio binary not found. Install Bambu Studio or set BAMBU_STUDIO_BIN."
+        )
 
     out_path = os.path.abspath(os.path.expanduser(args.out))
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -128,7 +155,7 @@ def main():
         # 3. Invoke Bambu Studio CLI
         machine_path = os.path.join(RES_DIR, "machine_p2s.json")
         cmd = [
-            BAMBU_BIN,
+            bambu_bin,
             "--load-settings", f"{machine_path};{proc_path}",
             "--load-filaments", ";".join(fila_paths),
         ]
@@ -185,7 +212,13 @@ def main():
             print(f"  Slot {f['id']} ({col}): total={f['total_used_g']:.2f}g, main={f['main_used_g']:.2f}g")
 
     if args.open_app:
-        subprocess.run(["open", "-a", "BambuStudio", out_path], check=False)
+        system = platform.system()
+        if system == "Darwin":
+            subprocess.run(["open", "-a", "BambuStudio", out_path], check=False)
+        elif system == "Windows":
+            os.startfile(out_path)  # type: ignore[attr-defined]
+        else:
+            subprocess.run(["xdg-open", out_path], check=False)
 
 
 if __name__ == "__main__":
